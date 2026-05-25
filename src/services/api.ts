@@ -1,6 +1,25 @@
 const cwaAuthorization = import.meta.env.VITE_CWA_AUTHORIZATION ?? 'CWA-0C0483C8-ADF7-4513-B83A-3085A67A5241'
 const cwaBaseUrl = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore'
 
+export type WeatherForecastPeriod = {
+  startTime: string
+  endTime: string
+  description: string
+  pop: string
+  minTemp: string
+  maxTemp: string
+  comfort: string
+}
+
+export type WeatherForecastItem = {
+  id: string
+  city: string
+  station: string
+  district: string
+  currentWeather: WeatherForecastPeriod
+  periods: WeatherForecastPeriod[]
+}
+
 type CwaForecastPayload = {
   records?: {
     datasetDescription?: string
@@ -21,30 +40,120 @@ type CwaForecastPayload = {
   }
 }
 
-type ForecastPeriod = {
-  startTime: string
-  endTime: string
-  description: string
-  pop: string
-  minTemp: string
-  maxTemp: string
-  comfort: string
-}
-
-type ForecastItem = {
+export type WeatherWarningItem = {
   id: string
-  city: string
-  station: string
-  district: string
-  currentWeather: ForecastPeriod
-  periods: ForecastPeriod[]
+  title: string
+  issueTime: string
+  validStartTime: string
+  validEndTime: string
+  phenomena: string
+  significance: string
+  contentText: string
+  affectedAreas: string[]
 }
 
-type ForecastResponse = {
+type CwaWarningPayload = {
+  records?: {
+    record?: Array<{
+      datasetInfo?: {
+        datasetDescription?: string
+        issueTime?: string
+        validTime?: {
+          startTime?: string
+          endTime?: string
+        }
+      }
+      contents?: {
+        content?: {
+          contentText?: string
+        }
+      }
+      hazardConditions?: {
+        hazards?: {
+          hazard?: Array<{
+            info?: {
+              language?: string
+              phenomena?: string
+              significance?: string
+              affectedAreas?: {
+                location?: Array<{
+                  locationName?: string
+                }>
+              }
+            }
+          }>
+        }
+      }
+    }>
+  }
+}
+
+export type UvItem = {
+  id: string
+  stationId: string
+  stationName: string
+  countyName: string
+  location: string
+  uvIndex: number
+  level: string
+}
+
+type CwaUvPayload = {
+  records?: {
+    weatherElement?: {
+      elementName?: string
+      Date?: string
+      location?: Array<{
+        StationID?: string
+        UVIndex?: number
+      }>
+    }
+  }
+}
+
+type CwaStationPayload = {
+  records?: {
+    data?: {
+      stationStatus?: {
+        station?: Array<{
+          StationID?: string
+          StationName?: string
+          CountyName?: string
+          Location?: string
+        }>
+      }
+    }
+  }
+}
+
+export type CwaSummary = {
   title: string
   updatedAt: string
   source: 'cwa'
-  items: ForecastItem[]
+  cityCount: number
+  hottestCity: WeatherForecastItem | null
+}
+
+export type ForecastResponse = {
+  title: string
+  updatedAt: string
+  source: 'cwa'
+  items: WeatherForecastItem[]
+}
+
+export type WarningResponse = {
+  title: string
+  updatedAt: string
+  source: 'cwa'
+  items: WeatherWarningItem[]
+}
+
+export type UvResponse = {
+  title: string
+  updatedAt: string
+  source: 'cwa'
+  date: string
+  items: UvItem[]
 }
 
 function extractParameter(timeEntry: any) {
@@ -55,7 +164,7 @@ function getWeatherElement(location: any, elementName: string) {
   return location?.weatherElement?.find((element: any) => element.elementName === elementName)
 }
 
-function buildPeriods(location: any): ForecastPeriod[] {
+function buildPeriods(location: any): WeatherForecastPeriod[] {
   const wxTimes = getWeatherElement(location, 'Wx')?.time ?? []
   const popTimes = getWeatherElement(location, 'PoP')?.time ?? []
   const minTimes = getWeatherElement(location, 'MinT')?.time ?? []
@@ -104,15 +213,93 @@ function normalizeForecast(payload: CwaForecastPayload): ForecastResponse {
   }
 }
 
-async function fetchCwaForecast() {
-  // In dev use local proxy to avoid CORS; in production call CWA directly.
-  if (import.meta.env.DEV) {
-    const res = await fetch('/cwa-forecast?format=JSON')
-    if (!res.ok) throw new Error(`CWA proxy request failed: ${res.status}`)
-    return res.json() as Promise<CwaForecastPayload>
+function normalizeWarnings(payload: CwaWarningPayload): WarningResponse {
+  const records = payload?.records?.record ?? []
+
+  return {
+    title: '天氣警特報',
+    updatedAt: new Date().toISOString(),
+    source: 'cwa',
+    items: records.map((record, index) => {
+      const hazard = record?.hazardConditions?.hazards?.hazard?.[0]?.info
+      const info = record?.datasetInfo
+      const locationList = hazard?.affectedAreas?.location ?? []
+
+      return {
+        id: `${info?.issueTime ?? 'warning'}-${index}`,
+        title: info?.datasetDescription ?? hazard?.phenomena ?? '天氣警特報',
+        issueTime: info?.issueTime ?? '',
+        validStartTime: info?.validTime?.startTime ?? '',
+        validEndTime: info?.validTime?.endTime ?? '',
+        phenomena: hazard?.phenomena ?? '',
+        significance: hazard?.significance ?? '',
+        contentText: record?.contents?.content?.contentText ?? '',
+        affectedAreas: locationList.map((location) => location?.locationName ?? '').filter(Boolean),
+      }
+    }),
+  }
+}
+
+function getUvLevel(uvIndex: number) {
+  if (uvIndex >= 11) return '危險'
+  if (uvIndex >= 8) return '非常高'
+  if (uvIndex >= 6) return '高'
+  if (uvIndex >= 3) return '中等'
+  return '低'
+}
+
+function normalizeUv(payload: CwaUvPayload): UvResponse {
+  const element = payload?.records?.weatherElement
+  const date = element?.Date ?? ''
+  const locations = element?.location ?? []
+
+  return {
+    title: element?.elementName ?? '紫外線指數',
+    updatedAt: new Date().toISOString(),
+    source: 'cwa',
+    date,
+    items: locations.map((location) => {
+      const uvIndex = Number(location?.UVIndex ?? 0)
+      return {
+        id: String(location?.StationID ?? ''),
+        stationId: String(location?.StationID ?? ''),
+        stationName: '',
+        countyName: '',
+        location: '',
+        uvIndex,
+        level: getUvLevel(uvIndex),
+      }
+    }),
+  }
+}
+
+function buildStationMap(payloads: CwaStationPayload[]) {
+  const stations = new Map<string, { stationName: string; countyName: string; location: string }>()
+
+  for (const payload of payloads) {
+    const list = payload?.records?.data?.stationStatus?.station ?? []
+    for (const station of list) {
+      const stationId = String(station?.StationID ?? '').trim()
+      if (!stationId || stations.has(stationId)) continue
+      stations.set(stationId, {
+        stationName: String(station?.StationName ?? '').trim(),
+        countyName: String(station?.CountyName ?? '').trim(),
+        location: String(station?.Location ?? '').trim(),
+      })
+    }
   }
 
-  const requestUrl = new URL(`${cwaBaseUrl}/F-C0032-001`)
+  return stations
+}
+
+async function fetchCwaDataset(datasetId: string) {
+  if (import.meta.env.DEV) {
+    const res = await fetch(`/cwa-api/${datasetId}?format=JSON`)
+    if (!res.ok) throw new Error(`CWA proxy request failed: ${res.status}`)
+    return res.json()
+  }
+
+  const requestUrl = new URL(`${cwaBaseUrl}/${datasetId}`)
   requestUrl.searchParams.set('format', 'JSON')
   requestUrl.searchParams.set('Authorization', cwaAuthorization)
 
@@ -127,13 +314,44 @@ async function fetchCwaForecast() {
     throw new Error(`CWA request failed: ${response.status}`)
   }
 
-  return response.json() as Promise<CwaForecastPayload>
+  return response.json()
 }
 
 export const api = {
-  getForecast: async () => normalizeForecast(await fetchCwaForecast()),
-  getWeatherSummary: async () => {
-    const forecast = await normalizeForecast(await fetchCwaForecast())
+  getForecast: async (): Promise<ForecastResponse> => normalizeForecast(await fetchCwaDataset('F-C0032-001')),
+  getWeatherWarnings: async (): Promise<WarningResponse> => normalizeWarnings(await fetchCwaDataset('W-C0033-002')),
+  getUvIndex: async (): Promise<UvResponse> => {
+    const [uvPayload, station1, station2] = await Promise.all([
+      fetchCwaDataset('O-A0005-001') as Promise<CwaUvPayload>,
+      fetchCwaDataset('C-B0074-001') as Promise<CwaStationPayload>,
+      fetchCwaDataset('C-B0074-002') as Promise<CwaStationPayload>,
+    ])
+
+    const response = normalizeUv(uvPayload)
+    const stationMap = buildStationMap([station1, station2])
+
+    return {
+      ...response,
+      items: response.items.map((item) => {
+        const station = stationMap.get(item.stationId)
+        return station
+          ? {
+              ...item,
+              stationName: station.stationName || item.stationId,
+              countyName: station.countyName,
+              location: station.location,
+            }
+          : {
+              ...item,
+              stationName: item.stationId,
+              countyName: '',
+              location: '',
+            }
+      }),
+    }
+  },
+  getWeatherSummary: async (): Promise<CwaSummary> => {
+    const forecast = await normalizeForecast(await fetchCwaDataset('F-C0032-001'))
     const hottestCity = forecast.items
       .slice()
       .sort((left, right) => Number(right.currentWeather?.maxTemp ?? 0) - Number(left.currentWeather?.maxTemp ?? 0))[0] ?? null
