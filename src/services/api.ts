@@ -156,6 +156,185 @@ export type UvResponse = {
   items: UvItem[]
 }
 
+export type RainItem = {
+  id: string
+  stationId: string
+  stationName: string
+  countyName: string
+  townName: string
+  obsTime: string
+  precipitationNow: string
+  precipitation1hr: string
+  precipitation24hr: string
+}
+
+type CwaRainPayload = {
+  records?: {
+    Station?: Array<{
+      StationName?: string
+      StationId?: string
+      ObsTime?: {
+        DateTime?: string
+      }
+      GeoInfo?: {
+        CountyName?: string
+        TownName?: string
+      }
+      RainfallElement?: {
+        Now?: { Precipitation?: string }
+        Past1hr?: { Precipitation?: string }
+        Past24hr?: { Precipitation?: string }
+      }
+    }>
+  }
+}
+
+export type RainResponse = {
+  title: string
+  updatedAt: string
+  source: 'cwa'
+  items: RainItem[]
+}
+
+export type EarthquakeItem = {
+  id: string
+  earthquakeNo: number
+  originTime: string
+  location: string
+  magnitude: string
+  focalDepth: string
+  reportContent: string
+  areaDesc: string
+  countyName: string
+}
+
+type CwaEarthquakePayload = {
+  records?: {
+    datasetDescription?: string
+    Earthquake?: Array<{
+      EarthquakeNo?: number
+      ReportContent?: string
+      EarthquakeInfo?: {
+        OriginTime?: string
+        FocalDepth?: number
+        Epicenter?: {
+          Location?: string
+        }
+        EarthquakeMagnitude?: {
+          MagnitudeValue?: number
+        }
+      }
+      Intensity?: {
+        ShakingArea?: Array<{
+          AreaDesc?: string
+          CountyName?: string
+        }>
+      }
+    }>
+  }
+}
+
+export type EarthquakeResponse = {
+  title: string
+  updatedAt: string
+  source: 'cwa'
+  items: EarthquakeItem[]
+}
+
+export type ObservationItem = {
+  id: string
+  stationId: string
+  stationName: string
+  countyName: string
+  townName: string
+  obsTime: string
+  weather: string
+  precipitation: string
+  windDirection: string
+  windSpeed: string
+  airTemperature: string
+  relativeHumidity: string
+  airPressure: string
+  uvIndex: string
+}
+
+type CwaObservationPayload = {
+  records?: {
+    Station?: Array<{
+      StationName?: string
+      StationId?: string
+      ObsTime?: {
+        DateTime?: string
+      }
+      GeoInfo?: {
+        CountyName?: string
+        TownName?: string
+      }
+      WeatherElement?: {
+        Weather?: string
+        Now?: { Precipitation?: string }
+        WindDirection?: string
+        WindSpeed?: string
+        AirTemperature?: string
+        RelativeHumidity?: string
+        AirPressure?: string
+        UVIndex?: string
+      }
+    }>
+  }
+}
+
+export type ObservationResponse = {
+  title: string
+  updatedAt: string
+  source: 'cwa'
+  items: ObservationItem[]
+}
+
+export type SunriseItem = {
+  id: string
+  countyName: string
+  date: string
+  beginCivilTwilightTime: string
+  sunRiseTime: string
+  sunRiseAZ: string
+  sunTransitTime: string
+  sunTransitAlt: string
+  sunSetTime: string
+  sunSetAZ: string
+  endCivilTwilightTime: string
+}
+
+type CwaSunrisePayload = {
+  records?: {
+    dataid?: string
+    note?: string
+    locations?: {
+      location?: Array<{
+        CountyName?: string
+        time?: Array<{
+          Date?: string
+          BeginCivilTwilightTime?: string
+          SunRiseTime?: string
+          SunRiseAZ?: string
+          SunTransitTime?: string
+          SunTransitAlt?: string
+          SunSetTime?: string
+          SunSetAZ?: string
+          EndCivilTwilightTime?: string
+        }>
+      }>
+    }
+  }
+}
+
+export type SunriseResponse = {
+  title: string
+  updatedAt: string
+  source: 'cwa'
+  items: SunriseItem[]
+}
+
 function extractParameter(timeEntry: any) {
   return String(timeEntry?.parameter?.parameterName ?? timeEntry?.parameter?.parameterValue ?? '').trim()
 }
@@ -292,6 +471,100 @@ function buildStationMap(payloads: CwaStationPayload[]) {
   return stations
 }
 
+function normalizeRain(payload: CwaRainPayload): RainResponse {
+  const stations = payload?.records?.Station ?? []
+
+  return {
+    title: '雨量觀測',
+    updatedAt: new Date().toISOString(),
+    source: 'cwa',
+    items: stations.map((station) => ({
+      id: String(station?.StationId ?? station?.StationName ?? ''),
+      stationId: String(station?.StationId ?? ''),
+      stationName: String(station?.StationName ?? ''),
+      countyName: String(station?.GeoInfo?.CountyName ?? ''),
+      townName: String(station?.GeoInfo?.TownName ?? ''),
+      obsTime: String(station?.ObsTime?.DateTime ?? ''),
+      precipitationNow: String(station?.RainfallElement?.Now?.Precipitation ?? ''),
+      precipitation1hr: String(station?.RainfallElement?.Past1hr?.Precipitation ?? ''),
+      precipitation24hr: String(station?.RainfallElement?.Past24hr?.Precipitation ?? ''),
+    })),
+  }
+}
+
+function normalizeEarthquakes(payload: CwaEarthquakePayload): EarthquakeResponse {
+  const earthquakes = payload?.records?.Earthquake ?? []
+
+  return {
+    title: payload?.records?.datasetDescription ?? '地震報告',
+    updatedAt: new Date().toISOString(),
+    source: 'cwa',
+    items: earthquakes.map((quake, index) => ({
+      id: String(quake?.EarthquakeNo ?? index),
+      earthquakeNo: Number(quake?.EarthquakeNo ?? 0),
+      originTime: String(quake?.EarthquakeInfo?.OriginTime ?? ''),
+      location: String(quake?.EarthquakeInfo?.Epicenter?.Location ?? ''),
+      magnitude: String(quake?.EarthquakeInfo?.EarthquakeMagnitude?.MagnitudeValue ?? ''),
+      focalDepth: String(quake?.EarthquakeInfo?.FocalDepth ?? ''),
+      reportContent: String(quake?.ReportContent ?? ''),
+      areaDesc: String(quake?.Intensity?.ShakingArea?.[0]?.AreaDesc ?? ''),
+      countyName: String(quake?.Intensity?.ShakingArea?.[0]?.CountyName ?? ''),
+    })),
+  }
+}
+
+function normalizeObservation(payload: CwaObservationPayload): ObservationResponse {
+  const stations = payload?.records?.Station ?? []
+
+  return {
+    title: '觀測站即時資料',
+    updatedAt: new Date().toISOString(),
+    source: 'cwa',
+    items: stations.map((station) => ({
+      id: String(station?.StationId ?? station?.StationName ?? ''),
+      stationId: String(station?.StationId ?? ''),
+      stationName: String(station?.StationName ?? ''),
+      countyName: String(station?.GeoInfo?.CountyName ?? ''),
+      townName: String(station?.GeoInfo?.TownName ?? ''),
+      obsTime: String(station?.ObsTime?.DateTime ?? ''),
+      weather: String(station?.WeatherElement?.Weather ?? ''),
+      precipitation: String(station?.WeatherElement?.Now?.Precipitation ?? ''),
+      windDirection: String(station?.WeatherElement?.WindDirection ?? ''),
+      windSpeed: String(station?.WeatherElement?.WindSpeed ?? ''),
+      airTemperature: String(station?.WeatherElement?.AirTemperature ?? ''),
+      relativeHumidity: String(station?.WeatherElement?.RelativeHumidity ?? ''),
+      airPressure: String(station?.WeatherElement?.AirPressure ?? ''),
+      uvIndex: String(station?.WeatherElement?.UVIndex ?? ''),
+    })),
+  }
+}
+
+function normalizeSunrise(payload: CwaSunrisePayload): SunriseResponse {
+  const locations = payload?.records?.locations?.location ?? []
+
+  return {
+    title: '日出日沒資料',
+    updatedAt: new Date().toISOString(),
+    source: 'cwa',
+    items: locations.flatMap((location) => {
+      const countyName = String(location?.CountyName ?? '')
+      return (location?.time ?? []).map((time) => ({
+        id: `${countyName}-${String(time?.Date ?? '')}`,
+        countyName,
+        date: String(time?.Date ?? ''),
+        beginCivilTwilightTime: String(time?.BeginCivilTwilightTime ?? ''),
+        sunRiseTime: String(time?.SunRiseTime ?? ''),
+        sunRiseAZ: String(time?.SunRiseAZ ?? ''),
+        sunTransitTime: String(time?.SunTransitTime ?? ''),
+        sunTransitAlt: String(time?.SunTransitAlt ?? ''),
+        sunSetTime: String(time?.SunSetTime ?? ''),
+        sunSetAZ: String(time?.SunSetAZ ?? ''),
+        endCivilTwilightTime: String(time?.EndCivilTwilightTime ?? ''),
+      }))
+    }),
+  }
+}
+
 async function fetchCwaDataset(datasetId: string) {
   if (import.meta.env.DEV) {
     const res = await fetch(`/cwa-api/${datasetId}?format=JSON`)
@@ -350,6 +623,10 @@ export const api = {
       }),
     }
   },
+  getRainObservation: async (): Promise<RainResponse> => normalizeRain(await fetchCwaDataset('O-A0002-001')),
+  getEarthquakes: async (): Promise<EarthquakeResponse> => normalizeEarthquakes(await fetchCwaDataset('E-A0015-001')),
+  getObservationStations: async (): Promise<ObservationResponse> => normalizeObservation(await fetchCwaDataset('O-A0001-001')),
+  getSunriseSunset: async (): Promise<SunriseResponse> => normalizeSunrise(await fetchCwaDataset('A-B0062-001')),
   getWeatherSummary: async (): Promise<CwaSummary> => {
     const forecast = await normalizeForecast(await fetchCwaDataset('F-C0032-001'))
     const hottestCity = forecast.items

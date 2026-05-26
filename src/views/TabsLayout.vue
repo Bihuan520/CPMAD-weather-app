@@ -6,9 +6,13 @@
         <ion-icon name="home"></ion-icon>
         <ion-label>首頁</ion-label>
       </ion-tab-button>
-      <ion-tab-button tab="open-data" href="/tabs/open-data">
+      <ion-tab-button tab="forecast" href="/tabs/forecast">
         <ion-icon name="cloud"></ion-icon>
         <ion-label>預報</ion-label>
+      </ion-tab-button>
+      <ion-tab-button tab="info" href="/tabs/ifo">
+        <ion-icon name="list"></ion-icon>
+        <ion-label>資訊</ion-label>
       </ion-tab-button>
       <ion-tab-button tab="about" href="/tabs/about">
         <ion-icon name="information-circle"></ion-icon>

@@ -2,7 +2,8 @@ import { createRouter, createWebHistory } from '@ionic/vue-router';
 import { RouteRecordRaw } from 'vue-router';
 import HomePage from '../views/HomePage.vue'
 import TabsLayout from '../views/TabsLayout.vue'
-import OpenDataPage from '../views/OpenDataPage.vue'
+import ForecastPage from '../views/ForecastPage.vue'
+import InfoPage from '../views/InfoPage.vue'
 import AboutPage from '../views/AboutPage.vue'
 
 const routes: Array<RouteRecordRaw> = [
@@ -13,7 +14,8 @@ const routes: Array<RouteRecordRaw> = [
     children: [
       { path: '', redirect: '/tabs/dashboard' },
       { path: 'dashboard', name: 'Dashboard', component: HomePage },
-      { path: 'open-data', name: 'Forecast', component: OpenDataPage },
+      { path: 'forecast', name: 'Forecast', component: ForecastPage },
+      { path: 'ifo', name: 'Info', component: InfoPage },
       { path: 'about', name: 'About', component: AboutPage },
     ],
   },
